@@ -51,6 +51,8 @@ class SolutionResponse(SolutionBase):
     id: int
     problem_id: int
     source: str = "expert"
+    success_count: int = 0
+    fail_count: int = 0
 
     class Config:
         from_attributes = True

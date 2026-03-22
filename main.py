@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 import base64
 
-import models, schemas, crud, llm, seed
+import models, schemas, crud, llm, seed, scorer
 from database import engine, get_db
 
 import logging
@@ -19,7 +19,21 @@ try:
     seed.seed_db()
     logger.info("Database initialized successfully.")
 except Exception as e:
-    logger.warning(f"Warning: Auto-seeding failed or was skipped: {e}")
+    logger.warning("Seed step error (non-fatal): %s", e)
+
+# ── Startup: safe column migration for self-learning counters ──
+try:
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        for col, default in [("success_count", 0), ("fail_count", 0)]:
+            try:
+                conn.execute(text(f"ALTER TABLE solutions ADD COLUMN {col} INTEGER DEFAULT {default} NOT NULL"))
+                conn.commit()
+                logger.info("Migration: added column '%s' to solutions table.", col)
+            except Exception:
+                pass  # Column already exists — safe to ignore
+except Exception as mig_err:
+    logger.warning("Column migration skipped: %s", mig_err)
 
 app = FastAPI(
     title="ExtrusionAI Backend",
@@ -259,16 +273,24 @@ async def start_troubleshooting(request: schemas.StartSessionRequest, db: Sessio
     if not solutions:
         raise HTTPException(status_code=404, detail="No troubleshooting steps found for this problem")
 
+    # ── Decision Engine: adaptive ranking ──
+    params = request.machine_parameters or {}
+    ranked = scorer.rank_solutions(list(solutions), params)
+    logger.info(
+        "[DECISION ENGINE] Problem '%s' — %d steps re-ranked for params: %s",
+        problem.problem_name, len(ranked), list(params.keys())
+    )
+
     session = crud.create_session(db, request.problem_id, request.machine_parameters)
 
     return schemas.SessionStepResponse(
         session_id=session.id,
         problem_name=problem.problem_name,
         current_step_order=1,
-        total_steps=len(solutions),
-        current_step=schemas.SolutionResponse.model_validate(solutions[0]),
+        total_steps=len(ranked),
+        current_step=schemas.SolutionResponse.model_validate(ranked[0]),
         status="in_progress",
-        message=f"Step 1 of {len(solutions)}: {solutions[0].description}"
+        message=f"Step 1 of {len(ranked)}: {ranked[0].description}"
     )
 
 
@@ -293,6 +315,17 @@ def step_feedback(feedback: schemas.StepFeedbackRequest, db: Session = Depends(g
     if feedback.solved:
         # Problem resolved!
         custom_res = feedback.custom_solution if feedback.custom_solution else None
+
+        # ── Self-Learning: mark the current step as successful ──
+        current_step_idx = session.current_step_order - 1
+        if current_step_idx < len(solutions):
+            applied_sol = solutions[current_step_idx]
+            crud.increment_solution_success(db, applied_sol.id)
+            logger.info(
+                "[LEARNING] Step %d (sol_id=%d) marked SUCCESS for problem '%s'.",
+                session.current_step_order, applied_sol.id, problem.problem_name
+            )
+
         session = crud.resolve_session(
             db, feedback.session_id, session.current_step_order, custom_res
         )
@@ -351,6 +384,16 @@ def step_feedback(feedback: schemas.StepFeedbackRequest, db: Session = Depends(g
                 message="All troubleshooting steps exhausted. Consider contacting technical support or submitting a custom solution."
             )
         else:
+            # ── Self-Learning: mark the current step as failed ──
+            current_step_idx = session.current_step_order - 1
+            if current_step_idx < len(solutions):
+                failed_sol = solutions[current_step_idx]
+                crud.increment_solution_fail(db, failed_sol.id)
+                logger.info(
+                    "[LEARNING] Step %d (sol_id=%d) marked FAIL for problem '%s'.",
+                    session.current_step_order, failed_sol.id, problem.problem_name
+                )
+
             session = crud.advance_session(db, feedback.session_id)
             next_step_idx = session.current_step_order - 1
             next_solution = solutions[next_step_idx] if next_step_idx < len(solutions) else None

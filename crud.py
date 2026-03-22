@@ -85,6 +85,35 @@ def delete_solutions_by_problem(db: Session, problem_id: int):
     db.query(models.Solution).filter(models.Solution.problem_id == problem_id).delete()
     db.commit()
 
+def get_solution_by_id(db: Session, solution_id: int) -> Optional[models.Solution]:
+    return db.query(models.Solution).filter(models.Solution.id == solution_id).first()
+
+def increment_solution_success(db: Session, solution_id: int) -> Optional[models.Solution]:
+    """Increment success_count for a solution when it resolved a problem."""
+    sol = get_solution_by_id(db, solution_id)
+    if sol:
+        sol.success_count = (sol.success_count or 0) + 1
+        db.commit()
+        db.refresh(sol)
+        import logging
+        logging.getLogger(__name__).info(
+            "[LEARNING] Solution %d success_count → %d", solution_id, sol.success_count
+        )
+    return sol
+
+def increment_solution_fail(db: Session, solution_id: int) -> Optional[models.Solution]:
+    """Increment fail_count for a solution when it did NOT resolve the problem."""
+    sol = get_solution_by_id(db, solution_id)
+    if sol:
+        sol.fail_count = (sol.fail_count or 0) + 1
+        db.commit()
+        db.refresh(sol)
+        import logging
+        logging.getLogger(__name__).info(
+            "[LEARNING] Solution %d fail_count → %d", solution_id, sol.fail_count
+        )
+    return sol
+
 
 # ──────────────────── User Case (Learning) ────────────────────
 def create_user_case(db: Session, user_case: schemas.UserCaseCreate) -> models.UserCase:

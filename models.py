@@ -53,6 +53,8 @@ class Solution(Base):
     description = Column(Text)
     details = Column(Text, nullable=True)  # Extended explanation
     source = Column(String, default="expert")  # expert / user_learned
+    success_count = Column(Integer, default=0)  # Times this step resolved the problem
+    fail_count = Column(Integer, default=0)     # Times this step did NOT resolve the problem
 
     problem = relationship("Problem", back_populates="solutions")
 
