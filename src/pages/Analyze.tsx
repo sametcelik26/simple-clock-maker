@@ -50,7 +50,7 @@ export default function Analyze() {
     }
   };
 
-  const numField = (label: string, key: string, unit: string, min: number, max: number, step = 1) => (
+  const numField = (label: string, key: keyof typeof defaultParams, unit: string, min: number, max: number, step = 1) => (
     <div className="space-y-2">
       <Label className="text-sm">{label}</Label>
       <div className="flex items-center gap-3">
@@ -58,12 +58,12 @@ export default function Analyze() {
           min={min}
           max={max}
           step={step}
-          value={[(params as Record<string, number>)[key] as number]}
+          value={[params[key] as number]}
           onValueChange={([v]) => set(key, v)}
           className="flex-1"
         />
         <span className="text-sm tabular-nums text-muted-foreground w-20 text-right">
-          {(params as Record<string, number>)[key]} {unit}
+          {params[key]} {unit}
         </span>
       </div>
     </div>
