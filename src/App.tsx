@@ -3,8 +3,13 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import Index from "./pages/Index.tsx";
-import NotFound from "./pages/NotFound.tsx";
+import Layout from "@/components/Layout";
+import Dashboard from "@/pages/Dashboard";
+import Analyze from "@/pages/Analyze";
+import PhotoUpload from "@/pages/PhotoUpload";
+import Troubleshoot from "@/pages/Troubleshoot";
+import HistoryPage from "@/pages/HistoryPage";
+import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
 
@@ -15,8 +20,13 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route element={<Layout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/analyze" element={<Analyze />} />
+            <Route path="/photo" element={<PhotoUpload />} />
+            <Route path="/troubleshoot" element={<Troubleshoot />} />
+            <Route path="/history" element={<HistoryPage />} />
+          </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
